@@ -112,6 +112,8 @@ The server starts at http://localhost:PORT (default 3000). All APIs are mounted 
 - PORT: Server port (default 3000)
 - SEQ_LOG: Enable Sequelize logging (true/false)
 - **BOOKING_SERVICE_URL: URL of the booking service (default http://localhost:3001/api)**
+ - BOOKING_ANALYTICS_URL: Base URL hosting /v1/analytics (default http://localhost:3001)
+ - BOOKING_ANALYTICS_ADMIN_TOKEN: Bearer token used to query analytics endpoints
 
 ---
 
@@ -195,6 +197,8 @@ Base URL: `http://localhost:PORT/api`
 - **POST `/trips/:tripId/rate-passenger` (driver rates passenger after trip - calls booking service)**
 - **POST `/trips/:tripId/rate-driver` (passenger rates driver after trip - calls booking service)**
 - **GET `/trips/history/:userType/:userId` (get trip history - calls booking service)**
+  
+  Note: Trip history and reward calculations now use the Analytics endpoint `/v1/analytics/rides/history`. Configure `BOOKING_ANALYTICS_URL` and optionally `BOOKING_ANALYTICS_ADMIN_TOKEN` if your analytics service requires admin authorization.
 
 ### Roles
 - POST `/roles`

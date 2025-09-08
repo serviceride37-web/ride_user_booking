@@ -279,42 +279,57 @@ exports.rateDriver = async (req, res) => {
   }
 };
 
-// Helper function to calculate reward points
+// Helper function to calculate reward points using Analytics Trip History
 async function calculateRewardPoints(driverId, passengerId) {
   try {
-    const bookingServiceUrl = process.env.BOOKING_SERVICE_URL || 'http://localhost:3001/api';
-    
-    // Get driver trip history from booking service
-    const driverResponse = await axios.get(`${bookingServiceUrl}/trips/history/driver/${driverId}`);
-    const driverTrips = driverResponse.data.trips || [];
+    // Prefer analytics URL; fallback to booking service root by stripping trailing /api
+    const analyticsBase = process.env.BOOKING_ANALYTICS_URL
+      || (process.env.BOOKING_SERVICE_URL ? process.env.BOOKING_SERVICE_URL.replace(/\/api$/, '') : null)
+      || 'http://localhost:3001';
+
+    const headers = {};
+    if (process.env.BOOKING_ANALYTICS_ADMIN_TOKEN) {
+      headers.Authorization = `Bearer ${process.env.BOOKING_ANALYTICS_ADMIN_TOKEN}`;
+    }
+
+    // Fetch all completed rides (paginated cap) and filter by user
+    const params = { status: 'completed', page: 1, limit: 1000 };
+
+    // Driver trips
+    const driverResp = await axios.get(`${analyticsBase}/v1/analytics/rides/history`, { params, headers });
+    const allDriverSideTrips = driverResp.data.rides || driverResp.data.trips || driverResp.data.data || [];
+    const driverTrips = allDriverSideTrips.filter(t => String(t.driverId) === String(driverId));
 
     let driverPoints = 0;
     driverTrips.forEach(trip => {
       if (trip.status === 'completed') {
-        driverPoints += 10; // Base points
-        if (trip.passengerRating >= 4.5) driverPoints += 5;
-        else if (trip.passengerRating >= 4.0) driverPoints += 3;
-        else if (trip.passengerRating >= 3.5) driverPoints += 1;
-        if (trip.distance) driverPoints += Math.floor(trip.distance);
+        driverPoints += 10;
+        const passengerRating = Number(trip.passengerRating || (trip.ratings && trip.ratings.passenger) || 0);
+        if (passengerRating >= 4.5) driverPoints += 5;
+        else if (passengerRating >= 4.0) driverPoints += 3;
+        else if (passengerRating >= 3.5) driverPoints += 1;
+        const distanceKm = Number(trip.distanceKm || trip.distance || 0);
+        if (!Number.isNaN(distanceKm)) driverPoints += Math.floor(distanceKm);
       }
     });
 
-    // Get passenger trip history from booking service
-    const passengerResponse = await axios.get(`${bookingServiceUrl}/trips/history/passenger/${passengerId}`);
-    const passengerTrips = passengerResponse.data.trips || [];
+    // Passenger trips
+    const passengerResp = await axios.get(`${analyticsBase}/v1/analytics/rides/history`, { params, headers });
+    const allPassengerSideTrips = passengerResp.data.rides || passengerResp.data.trips || passengerResp.data.data || [];
+    const passengerTrips = allPassengerSideTrips.filter(t => String(t.passengerId) === String(passengerId));
 
     let passengerPoints = 0;
     const completedPassengerTrips = passengerTrips.filter(trip => trip.status === 'completed');
     completedPassengerTrips.forEach(trip => {
-      passengerPoints += 5; // Base points
-      if (trip.driverRating >= 4.5) passengerPoints += 3;
-      else if (trip.driverRating >= 4.0) passengerPoints += 2;
-      else if (trip.driverRating >= 3.5) passengerPoints += 1;
+      passengerPoints += 5;
+      const driverRating = Number(trip.driverRating || (trip.ratings && trip.ratings.driver) || 0);
+      if (driverRating >= 4.5) passengerPoints += 3;
+      else if (driverRating >= 4.0) passengerPoints += 2;
+      else if (driverRating >= 3.5) passengerPoints += 1;
     });
 
-    if (completedPassengerTrips.length >= 10) passengerPoints += 10; // Loyalty bonus
+    if (completedPassengerTrips.length >= 10) passengerPoints += 10;
 
-    // Update reward points
     await models.Driver.update({ rewardPoints: driverPoints }, { where: { id: driverId } });
     await models.Passenger.update({ rewardPoints: passengerPoints }, { where: { id: passengerId } });
   } catch (error) {
@@ -322,26 +337,35 @@ async function calculateRewardPoints(driverId, passengerId) {
   }
 }
 
-// Get trip history for a user
+// Get trip history for a user via Analytics service
 exports.getTripHistory = async (req, res) => {
   try {
     const { userId, userType } = req.params;
-    
+
     if (userType !== 'passenger' && userType !== 'driver') {
       return res.status(400).json({ message: 'Invalid user type. Use passenger or driver' });
     }
 
-    // Call booking service to get trip history
-    const bookingServiceUrl = process.env.BOOKING_SERVICE_URL || 'http://localhost:3001/api';
-    
+    const analyticsBase = process.env.BOOKING_ANALYTICS_URL
+      || (process.env.BOOKING_SERVICE_URL ? process.env.BOOKING_SERVICE_URL.replace(/\/api$/, '') : null)
+      || 'http://localhost:3001';
+
+    const headers = {};
+    if (process.env.BOOKING_ANALYTICS_ADMIN_TOKEN) {
+      headers.Authorization = `Bearer ${process.env.BOOKING_ANALYTICS_ADMIN_TOKEN}`;
+    }
+
     try {
-      const response = await axios.get(`${bookingServiceUrl}/trips/history/${userType}/${userId}`);
-      return res.json({ trips: response.data.trips || [] });
+      const params = { page: 1, limit: 1000 };
+      const response = await axios.get(`${analyticsBase}/v1/analytics/rides/history`, { params, headers });
+      const rides = response.data.rides || response.data.trips || response.data.data || [];
+      const filtered = rides.filter(t => String(t[`${userType}Id`]) === String(userId));
+      return res.json({ trips: filtered });
     } catch (bookingError) {
-      console.error('Error calling booking service:', bookingError.message);
-      return res.status(500).json({ 
-        message: 'Failed to fetch trip history from booking service',
-        error: bookingError.message 
+      console.error('Error calling analytics service:', bookingError.message);
+      return res.status(500).json({
+        message: 'Failed to fetch trip history from analytics service',
+        error: bookingError.message
       });
     }
   } catch (e) {

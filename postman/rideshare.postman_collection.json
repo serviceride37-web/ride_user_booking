@@ -561,6 +561,48 @@
       "name": "Admin Panel",
       "item": [
         {
+          "name": "Analytics Trip History",
+          "item": [
+            {
+              "name": "Get Rides History (All | paginated)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{analyticsAdminToken}}" }
+                ],
+                "url": {
+                  "raw": "{{analyticsBaseUrl}}/v1/analytics/rides/history?page=1&limit=10",
+                  "host": ["{{analyticsBaseUrl}}"],
+                  "path": ["v1","analytics","rides","history"],
+                  "query": [
+                    { "key": "page", "value": "1" },
+                    { "key": "limit", "value": "10" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get Completed Rides Only",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{analyticsAdminToken}}" }
+                ],
+                "url": {
+                  "raw": "{{analyticsBaseUrl}}/v1/analytics/rides/history?status=completed&page=1&limit=10",
+                  "host": ["{{analyticsBaseUrl}}"],
+                  "path": ["v1","analytics","rides","history"],
+                  "query": [
+                    { "key": "status", "value": "completed" },
+                    { "key": "page", "value": "1" },
+                    { "key": "limit", "value": "10" }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
           "name": "Admin User Management",
           "item": [
             {
@@ -695,30 +737,26 @@
           ]
         },
         {
-          "name": "Rewards",
+          "name": "Reward Calculation",
           "item": [
             {
-              "name": "Award Points to Driver",
+              "name": "Calculate Driver Reward Points",
               "request": {
                 "method": "POST",
                 "header": [
-                  { "key": "Content-Type", "value": "application/json" },
                   { "key": "Authorization", "value": "Bearer {{authToken}}" }
                 ],
-                "body": { "mode": "raw", "raw": "{\n  \"points\": 50\n}" },
-                "url": { "raw": "{{baseUrl}}/admins/drivers/1/reward-points", "host": ["{{baseUrl}}"], "path": ["admins","drivers","1","reward-points"] }
+                "url": { "raw": "{{baseUrl}}/admins/drivers/{{driverId}}/calculate-reward-points", "host": ["{{baseUrl}}"], "path": ["admins","drivers","{{driverId}}","calculate-reward-points"] }
               }
             },
             {
-              "name": "Award Points to Passenger",
+              "name": "Calculate Passenger Reward Points",
               "request": {
                 "method": "POST",
                 "header": [
-                  { "key": "Content-Type", "value": "application/json" },
                   { "key": "Authorization", "value": "Bearer {{authToken}}" }
                 ],
-                "body": { "mode": "raw", "raw": "{\n  \"points\": 25\n}" },
-                "url": { "raw": "{{baseUrl}}/admins/passengers/1/reward-points", "host": ["{{baseUrl}}"], "path": ["admins","passengers","1","reward-points"] }
+                "url": { "raw": "{{baseUrl}}/admins/passengers/{{passengerId}}/calculate-reward-points", "host": ["{{baseUrl}}"], "path": ["admins","passengers","{{passengerId}}","calculate-reward-points"] }
               }
             }
           ]
@@ -1512,7 +1550,15 @@
       "value": "http://localhost:4000/api"
     },
     {
+      "key": "analyticsBaseUrl",
+      "value": "http://localhost:3001"
+    },
+    {
       "key": "authToken",
+      "value": ""
+    },
+    {
+      "key": "analyticsAdminToken",
       "value": ""
     }
   ]

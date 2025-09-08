@@ -110,20 +110,25 @@ return res.json(staff);
 } catch (e) { return res.status(500).json({ message: e.message }); }
 };
 
-// Calculate reward points for a driver based on trip history from booking service
+// Calculate reward points for a driver based on Analytics trip history
 exports.calculateDriverRewardPoints = async (req, res) => {
 try {
 const { driverId } = req.params;
 const driver = await models.Driver.findByPk(driverId);
 if (!driver) return res.status(404).json({ message: 'Driver not found' });
 
-// Call booking service to get trip history
+// Call analytics service to get trip history
 const axios = require('axios');
-const bookingServiceUrl = process.env.BOOKING_SERVICE_URL || 'http://localhost:3001/api';
+const analyticsBase = process.env.BOOKING_ANALYTICS_URL
+  || (process.env.BOOKING_SERVICE_URL ? process.env.BOOKING_SERVICE_URL.replace(/\/api$/, '') : null)
+  || 'http://localhost:3001';
 
 try {
-  const response = await axios.get(`${bookingServiceUrl}/trips/history/driver/${driverId}`);
-  const trips = response.data.trips || [];
+  const headers = {};
+  if (process.env.BOOKING_ANALYTICS_ADMIN_TOKEN) headers.Authorization = `Bearer ${process.env.BOOKING_ANALYTICS_ADMIN_TOKEN}`;
+  const response = await axios.get(`${analyticsBase}/v1/analytics/rides/history`, { params: { page: 1, limit: 1000, status: 'completed' }, headers });
+  const all = response.data.rides || response.data.trips || response.data.data || [];
+  const trips = all.filter(t => String(t.driverId) === String(driverId));
 
   let totalPoints = 0;
   trips.forEach(trip => {
@@ -151,41 +156,47 @@ try {
   driver.rewardPoints = totalPoints;
   await driver.save();
 
-  return res.json({ 
-    message: 'Driver reward points calculated', 
-    driverId: driver.id, 
+  const completedCount = trips.filter(trip => trip.status === 'completed').length;
+  return res.json({
+    message: 'Driver reward points calculated',
+    driverId: driver.id,
     rewardPoints: driver.rewardPoints,
-    completedTrips: trips.filter(trip => trip.status === 'completed').length,
+    completedTrips: completedCount,
     calculationDetails: {
-      basePoints: trips.filter(trip => trip.status === 'completed').length * 10,
-      ratingBonus: totalPoints - (trips.filter(trip => trip.status === 'completed').length * 10),
+      basePoints: completedCount * 10,
+      ratingBonus: totalPoints - (completedCount * 10),
       totalTrips: trips.length
     }
   });
 } catch (bookingError) {
   console.error('Error calling booking service:', bookingError.message);
   return res.status(500).json({ 
-    message: 'Failed to fetch trip history from booking service',
+    message: 'Failed to fetch trip history from analytics service',
     error: bookingError.message 
   });
 }
 } catch (e) { return res.status(500).json({ message: e.message }); }
 };
 
-// Calculate reward points for a passenger based on trip history from booking service
+// Calculate reward points for a passenger based on Analytics trip history
 exports.calculatePassengerRewardPoints = async (req, res) => {
 try {
 const { passengerId } = req.params;
 const passenger = await models.Passenger.findByPk(passengerId);
 if (!passenger) return res.status(404).json({ message: 'Passenger not found' });
 
-// Call booking service to get trip history
+// Call analytics service to get trip history
 const axios = require('axios');
-const bookingServiceUrl = process.env.BOOKING_SERVICE_URL || 'http://localhost:3001/api';
+const analyticsBase = process.env.BOOKING_ANALYTICS_URL
+  || (process.env.BOOKING_SERVICE_URL ? process.env.BOOKING_SERVICE_URL.replace(/\/api$/, '') : null)
+  || 'http://localhost:3001';
 
 try {
-  const response = await axios.get(`${bookingServiceUrl}/trips/history/passenger/${passengerId}`);
-  const trips = response.data.trips || [];
+  const headers = {};
+  if (process.env.BOOKING_ANALYTICS_ADMIN_TOKEN) headers.Authorization = `Bearer ${process.env.BOOKING_ANALYTICS_ADMIN_TOKEN}`;
+  const response = await axios.get(`${analyticsBase}/v1/analytics/rides/history`, { params: { page: 1, limit: 1000, status: 'completed' }, headers });
+  const all = response.data.rides || response.data.trips || response.data.data || [];
+  const trips = all.filter(t => String(t.passengerId) === String(passengerId));
 
   let totalPoints = 0;
   const completedTrips = trips.filter(trip => trip.status === 'completed');
@@ -228,7 +239,7 @@ try {
 } catch (bookingError) {
   console.error('Error calling booking service:', bookingError.message);
   return res.status(500).json({ 
-    message: 'Failed to fetch trip history from booking service',
+    message: 'Failed to fetch trip history from analytics service',
     error: bookingError.message 
   });
 }
